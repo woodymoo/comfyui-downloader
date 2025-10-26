@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ComfyUI Model Downloader</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <h1><i class="fas fa-download"></i> ComfyUI Model Downloader</h1>
+                <div class="header-stats">
+                    <div class="stat-item">
+                        <span class="stat-label">Total Models:</span>
+                        <span id="total-models">-</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Selected:</span>
+                        <span id="selected-count">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Total Size:</span>
+                        <span id="total-size">-</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Controls -->
+        <div class="controls">
+            <div class="control-group">
+                <button id="fetch-sizes-btn" class="btn btn-primary">
+                    <i class="fas fa-search"></i> Fetch Model Sizes
+                </button>
+                <button id="select-all-btn" class="btn btn-secondary">
+                    <i class="fas fa-check-square"></i> Select All
+                </button>
+                <button id="deselect-all-btn" class="btn btn-secondary">
+                    <i class="fas fa-square"></i> Deselect All
+                </button>
+            </div>
+            <div class="control-group">
+                <button id="download-btn" class="btn btn-success" disabled>
+                    <i class="fas fa-download"></i> Download Selected
+                </button>
+                <button id="stop-download-btn" class="btn btn-danger" disabled>
+                    <i class="fas fa-stop"></i> Stop Download
+                </button>
+            </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div id="progress-container" class="progress-container" style="display: none;">
+            <div class="progress-header">
+                <span id="progress-text">Preparing...</span>
+                <span id="progress-percentage">0%</span>
+            </div>
+            <div class="progress-bar">
+                <div id="progress-fill" class="progress-fill"></div>
+            </div>
+        </div>
+
+        <!-- Download Queue -->
+        <div id="download-queue" class="download-queue" style="display: none;">
+            <h3><i class="fas fa-list"></i> Download Queue</h3>
+            <div id="queue-list" class="queue-list"></div>
+        </div>
+
+        <!-- Model Tree -->
+        <div class="model-tree-container">
+            <div id="model-tree" class="model-tree">
+                <div class="loading">
+                    <i class="fas fa-spinner fa-spin"></i> Loading models...
+                </div>
+            </div>
+        </div>
+
+        <!-- Download Status -->
+        <div id="download-status" class="download-status" style="display: none;">
+            <h3><i class="fas fa-info-circle"></i> Download Status</h3>
+            <div class="status-grid">
+                <div class="status-item">
+                    <span class="status-label">Total:</span>
+                    <span id="status-total">0</span>
+                </div>
+                <div class="status-item success">
+                    <span class="status-label">Downloaded:</span>
+                    <span id="status-downloaded">0</span>
+                </div>
+                <div class="status-item warning">
+                    <span class="status-label">Skipped:</span>
+                    <span id="status-skipped">0</span>
+                </div>
+                <div class="status-item error">
+                    <span class="status-label">Failed:</span>
+                    <span id="status-failed">0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Model Details Modal -->
+        <div id="model-modal" class="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3 id="modal-title">Model Details</h3>
+                    <span class="close">&times;</span>
+                </div>
+                <div class="modal-body">
+                    <div class="model-details">
+                        <div class="detail-row">
+                            <span class="detail-label">Name:</span>
+                            <span id="detail-name">-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">Size:</span>
+                            <span id="detail-size">-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">Directory:</span>
+                            <span id="detail-directory">-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">Status:</span>
+                            <span id="detail-status">-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">Workflow:</span>
+                            <span id="detail-workflow">-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">Node Type:</span>
+                            <span id="detail-node-type">-</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label">Download URL:</span>
+                            <a id="detail-url" href="#" target="_blank">View URL</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

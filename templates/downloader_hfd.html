@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ComfyUI Model Downloader - HFD</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <h1><i class="fas fa-download"></i> ComfyUI Model Downloader (HFD)</h1>
+                <div class="header-stats">
+                    <div class="stat-item">
+                        <span class="stat-label">Total Models:</span>
+                        <span id="total-models">-</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Selected:</span>
+                        <span id="selected-count">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Total Size:</span>
+                        <span id="total-size">-</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Active Downloads:</span>
+                        <span id="active-downloads">0</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Controls -->
+        <div class="controls">
+            <div class="control-group">
+                <button id="fetch-sizes-btn" class="btn btn-primary">
+                    <i class="fas fa-search"></i> Fetch Model Sizes
+                </button>
+                <button id="select-all-btn" class="btn btn-secondary">
+                    <i class="fas fa-check-square"></i> Select All
+                </button>
+                <button id="deselect-all-btn" class="btn btn-secondary">
+                    <i class="fas fa-square"></i> Deselect All
+                </button>
+            </div>
+            <div class="control-group">
+                <button id="download-btn" class="btn btn-success" disabled>
+                    <i class="fas fa-download"></i> Download Selected
+                </button>
+                <button id="stop-download-btn" class="btn btn-danger" disabled>
+                    <i class="fas fa-stop"></i> Stop Downloads
+                </button>
+            </div>
+        </div>
+
+        <!-- Model Tree -->
+        <div class="model-tree">
+            <div id="model-list">
+                <div class="loading">Loading models...</div>
+            </div>
+        </div>
+
+        <!-- Progress Section -->
+        <div class="progress-section" id="progress-section" style="display: none;">
+            <h3><i class="fas fa-chart-line"></i> Download Progress</h3>
+            <div class="progress-overview">
+                <div class="progress-stats">
+                    <div class="stat">
+                        <span class="label">Active:</span>
+                        <span id="active-count">0</span>
+                    </div>
+                    <div class="stat">
+                        <span class="label">Completed:</span>
+                        <span id="completed-count">0</span>
+                    </div>
+                    <div class="stat">
+                        <span class="label">Failed:</span>
+                        <span id="failed-count">0</span>
+                    </div>
+                    <div class="stat">
+                        <span class="label">Queue:</span>
+                        <span id="queue-count">0</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Active Downloads -->
+            <div class="active-downloads" id="active-downloads-list">
+                <!-- Active downloads will be populated here -->
+            </div>
+        </div>
+
+        <!-- Status Messages -->
+        <div class="status-messages" id="status-messages">
+            <!-- Status messages will appear here -->
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+    <script>
+        // HFD-specific JavaScript enhancements
+        class HFDDownloader {
+            constructor() {
+                this.activeDownloads = new Map();
+                this.completedDownloads = new Set();
+                this.failedDownloads = new Set();
+                this.initializeEventListeners();
+            }
+
+            initializeEventListeners() {
+                // Connect to SSE for real-time updates
+                this.connectSSE();
+                
+                // Button event listeners
+                document.getElementById('fetch-sizes-btn').addEventListener('click', () => this.fetchSizes());
+                document.getElementById('download-btn').addEventListener('click', () => this.startDownload());
+                document.getElementById('stop-download-btn').addEventListener('click', () => this.stopDownloads());
+            }
+
+            connectSSE() {
+                const eventSource = new EventSource('/api/progress');
+                
+                eventSource.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        this.handleSSEMessage(data);
+                    } catch (e) {
+                        console.error('Error parsing SSE message:', e);
+                    }
+                };
+
+                eventSource.onerror = (event) => {
+                    console.error('SSE connection error:', event);
+                    // Attempt to reconnect after 3 seconds
+                    setTimeout(() => this.connectSSE(), 3000);
+                };
+            }
+
+            handleSSEMessage(data) {
+                switch (data.type) {
+                    case 'hfd_progress':
+                        this.updateHFDProgress(data.data);
+                        break;
+                    case 'hfd_progress_update':
+                        this.updateDownloadProgress(data.data);
+                        break;
+                    case 'size_update':
+                        this.updateModelSize(data.data);
+                        break;
+                    case 'download_start':
+                        this.showStatus(`Starting download: ${data.data.model}`, 'info');
+                        break;
+                    case 'download_complete':
+                        this.showStatus(`Completed: ${data.data.model}`, 'success');
+                        break;
+                    case 'download_error':
+                        this.showStatus(`Error: ${data.data.model} - ${data.data.error}`, 'error');
+                        break;
+                }
+            }
+
+            updateHFDProgress(progressData) {
+                // Update overall progress stats
+                document.getElementById('active-downloads').textContent = progressData.active_count;
+                document.getElementById('active-count').textContent = progressData.active_count;
+                document.getElementById('completed-count').textContent = progressData.completed_downloads.length;
+                document.getElementById('failed-count').textContent = progressData.failed_downloads.length;
+                document.getElementById('queue-count').textContent = progressData.queue_size;
+
+                // Update active downloads list
+                this.updateActiveDownloadsList(progressData.active_downloads);
+            }
+
+            updateDownloadProgress(progressData) {
+                const { model, status, progress, downloaded_bytes, total_bytes, speed, error_message } = progressData;
+                
+                // Update or create download progress item
+                let progressItem = document.getElementById(`download-${model}`);
+                if (!progressItem) {
+                    progressItem = this.createDownloadProgressItem(model);
+                    document.getElementById('active-downloads-list').appendChild(progressItem);
+                }
+
+                // Update progress information
+                this.updateDownloadProgressItem(progressItem, {
+                    status,
+                    progress,
+                    downloaded_bytes,
+                    total_bytes,
+                    speed,
+                    error_message
+                });
+
+                // Update active downloads map
+                this.activeDownloads.set(model, progressData);
+
+                // Show/hide progress section
+                const progressSection = document.getElementById('progress-section');
+                if (progressData.active_count > 0) {
+                    progressSection.style.display = 'block';
+                } else {
+                    progressSection.style.display = 'none';
+                }
+            }
+
+            createDownloadProgressItem(modelName) {
+                const item = document.createElement('div');
+                item.className = 'download-item';
+                item.id = `download-${modelName}`;
+                item.innerHTML = `
+                    <div class="download-header">
+                        <span class="model-name">${modelName}</span>
+                        <span class="download-status">Starting...</span>
+                        <button class="stop-btn" onclick="hfdDownloader.stopDownload('${modelName}')">
+                            <i class="fas fa-stop"></i>
+                        </button>
+                    </div>
+                    <div class="download-progress">
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: 0%"></div>
+                        </div>
+                        <div class="progress-info">
+                            <span class="progress-text">0%</span>
+                            <span class="speed-text">-</span>
+                        </div>
+                    </div>
+                `;
+                return item;
+            }
+
+            updateDownloadProgressItem(item, progressData) {
+                const { status, progress, downloaded_bytes, total_bytes, speed, error_message } = progressData;
+                
+                // Update status
+                const statusElement = item.querySelector('.download-status');
+                statusElement.textContent = this.getStatusText(status);
+                statusElement.className = `download-status status-${status}`;
+
+                // Update progress bar
+                const progressFill = item.querySelector('.progress-fill');
+                const progressText = item.querySelector('.progress-text');
+                progressFill.style.width = `${progress}%`;
+                progressText.textContent = `${Math.round(progress)}%`;
+
+                // Update speed
+                const speedText = item.querySelector('.speed-text');
+                if (speed > 0) {
+                    speedText.textContent = this.formatSpeed(speed);
+                }
+
+                // Handle completion/error
+                if (status === 'completed') {
+                    item.classList.add('completed');
+                    setTimeout(() => item.remove(), 3000);
+                } else if (status === 'error') {
+                    item.classList.add('error');
+                    statusElement.textContent = `Error: ${error_message}`;
+                }
+            }
+
+            getStatusText(status) {
+                const statusMap = {
+                    'pending': 'Pending',
+                    'downloading': 'Downloading',
+                    'completed': 'Completed',
+                    'error': 'Error',
+                    'stopped': 'Stopped'
+                };
+                return statusMap[status] || status;
+            }
+
+            formatSpeed(bytesPerSecond) {
+                if (bytesPerSecond < 1024) {
+                    return `${bytesPerSecond.toFixed(0)} B/s`;
+                } else if (bytesPerSecond < 1024 * 1024) {
+                    return `${(bytesPerSecond / 1024).toFixed(1)} KB/s`;
+                } else if (bytesPerSecond < 1024 * 1024 * 1024) {
+                    return `${(bytesPerSecond / (1024 * 1024)).toFixed(1)} MB/s`;
+                } else {
+                    return `${(bytesPerSecond / (1024 * 1024 * 1024)).toFixed(1)} GB/s`;
+                }
+            }
+
+            updateActiveDownloadsList(activeDownloads) {
+                const container = document.getElementById('active-downloads-list');
+                
+                // Remove downloads that are no longer active
+                const currentActive = Object.keys(activeDownloads);
+                const existingItems = container.querySelectorAll('.download-item');
+                
+                existingItems.forEach(item => {
+                    const modelName = item.id.replace('download-', '');
+                    if (!currentActive.includes(modelName)) {
+                        item.remove();
+                    }
+                });
+            }
+
+            updateModelSize(data) {
+                // Update model size in the tree view
+                const modelElement = document.querySelector(`[data-model="${data.model}"]`);
+                if (modelElement) {
+                    const sizeElement = modelElement.querySelector('.model-size');
+                    if (sizeElement && data.size) {
+                        sizeElement.textContent = this.formatFileSize(data.size);
+                    }
+                }
+            }
+
+            formatFileSize(bytes) {
+                if (bytes < 1024) return `${bytes} B`;
+                if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+                if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+                return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+            }
+
+            showStatus(message, type = 'info') {
+                const statusContainer = document.getElementById('status-messages');
+                const statusElement = document.createElement('div');
+                statusElement.className = `status-message status-${type}`;
+                statusElement.textContent = message;
+                
+                statusContainer.appendChild(statusElement);
+                
+                // Auto-remove after 5 seconds
+                setTimeout(() => statusElement.remove(), 5000);
+            }
+
+            fetchSizes() {
+                fetch('/api/fetch-sizes', { method: 'POST' })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.status === 'started') {
+                            this.showStatus('Fetching model sizes...', 'info');
+                        }
+                    })
+                    .catch(error => {
+                        this.showStatus(`Error fetching sizes: ${error}`, 'error');
+                    });
+            }
+
+            startDownload() {
+                const selectedModels = this.getSelectedModels();
+                if (selectedModels.length === 0) {
+                    this.showStatus('No models selected', 'warning');
+                    return;
+                }
+
+                fetch('/api/download', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ models: selectedModels })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'started') {
+                        this.showStatus(`Starting download of ${selectedModels.length} models...`, 'info');
+                        document.getElementById('download-btn').disabled = true;
+                        document.getElementById('stop-download-btn').disabled = false;
+                    }
+                })
+                .catch(error => {
+                    this.showStatus(`Error starting download: ${error}`, 'error');
+                });
+            }
+
+            stopDownloads() {
+                fetch('/api/download/stop', { method: 'POST' })
+                    .then(response => response.json())
+                    .then(data => {
+                        this.showStatus('Stopping all downloads...', 'info');
+                        document.getElementById('download-btn').disabled = false;
+                        document.getElementById('stop-download-btn').disabled = true;
+                    })
+                    .catch(error => {
+                        this.showStatus(`Error stopping downloads: ${error}`, 'error');
+                    });
+            }
+
+            stopDownload(modelName) {
+                fetch('/api/download/stop', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model: modelName })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    this.showStatus(`Stopping download: ${modelName}`, 'info');
+                })
+                .catch(error => {
+                    this.showStatus(`Error stopping download: ${error}`, 'error');
+                });
+            }
+
+            getSelectedModels() {
+                // Implementation for getting selected models
+                // This would be the same as the original implementation
+                const selectedModels = [];
+                document.querySelectorAll('.model-checkbox:checked').forEach(checkbox => {
+                    const modelName = checkbox.dataset.model;
+                    const modelUrl = checkbox.dataset.url;
+                    const modelDir = checkbox.dataset.directory;
+                    selectedModels.push({
+                        name: modelName,
+                        url: modelUrl,
+                        directory: modelDir
+                    });
+                });
+                return selectedModels;
+            }
+        }
+
+        // Initialize HFD downloader
+        const hfdDownloader = new HFDDownloader();
+    </script>
+</body>
+</html>
