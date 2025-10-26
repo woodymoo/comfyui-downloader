@@ -1,0 +1,40 @@
+# Byte-compiled / optimized / compiled files
+__pycache__/
+*.pyc
+*.pyd
+*.pyo
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Editor/IDE specific files
+.idea/
+.vscode/
+*.swp
+*~
+
+# Dependency management
+# Pipfile.lock (uncomment if you don't want to track it)
+# poetry.lock (uncomment if you don't want to track it)
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+
+# Database files
+*.sqlite3
+db.sqlite3
+
+# Configuration files
+.env
+
+# Test coverage
+.coverage
+htmlcov/
+
+# Build artifacts
+dist/
+build/
